@@ -60,7 +60,7 @@ import java.util.Set;
 @WritesAttribute(attribute = "cached", description = "All FlowFiles will have an attribute 'cached'. The value of this " +
     "attribute is true, is the FlowFile is cached, otherwise false.")
 @SeeAlso(classNames = {"org.apache.nifi.distributed.cache.client.MapCacheClientService", "org.apache.nifi.distributed.cache.server.map.MapCacheServer",
-        "org.apache.nifi.processors.standard.FetchDistributedMapCache"})
+        "org.apache.nifi.processors.standard.FetchDistributedMapCache", "org.apache.nifi.processors.standard.DeleteDistributedMapCache"})
 public class PutDistributedMapCache extends AbstractProcessor {
 
     public static final String CACHED_ATTRIBUTE_NAME = "cached";

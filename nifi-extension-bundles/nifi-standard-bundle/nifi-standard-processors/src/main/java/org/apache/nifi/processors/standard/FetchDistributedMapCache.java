@@ -70,7 +70,7 @@ import java.util.Set;
         + "the Cache Entry Identifier property is set to 'id,name', and the user-defined property is named 'fetched', then two attributes will be written, "
         + "fetched.id and fetched.name, containing their respective values.")
 @SeeAlso(classNames = {"org.apache.nifi.distributed.cache.client.MapCacheClientService", "org.apache.nifi.distributed.cache.server.map.MapCacheServer",
-        "org.apache.nifi.processors.standard.PutDistributedMapCache"})
+        "org.apache.nifi.processors.standard.PutDistributedMapCache", "org.apache.nifi.processors.standard.DeleteDistributedMapCache"})
 public class FetchDistributedMapCache extends AbstractProcessor {
 
     public static final PropertyDescriptor DISTRIBUTED_CACHE_SERVICE = new PropertyDescriptor.Builder()
