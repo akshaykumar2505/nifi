@@ -32,6 +32,7 @@ import org.apache.nifi.logging.ComponentLog;
 import org.apache.nifi.processor.Processor;
 import org.apache.nifi.processor.exception.ProcessException;
 import org.apache.nifi.proxy.ProxyConfigurationService;
+import org.apache.nifi.reporting.InitializationException;
 import org.apache.nifi.util.MockPropertyConfiguration;
 import org.apache.nifi.util.MockPropertyValue;
 import org.apache.nifi.util.NoOpProcessor;
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -420,6 +423,29 @@ public class StandardOauth2AccessTokenProviderTest {
         }
 
         @Test
+        void testRequestBodyFormDataWithoutClientSecret() throws Exception {
+            when(mockContext.getProperty(StandardOauth2AccessTokenProvider.CLIENT_AUTHENTICATION_STRATEGY).getValue()).thenReturn(ClientAuthenticationStrategy.REQUEST_BODY.getValue());
+            when(mockContext.getProperty(StandardOauth2AccessTokenProvider.CLIENT_SECRET).getValue()).thenReturn(null);
+            testSubject.onEnabled(mockContext);
+
+            final Response response = buildResponse(HTTP_OK, "{\"access_token\":\"foobar\"}");
+            when(mockHttpClient.newCall(any(Request.class)).execute()).thenReturn(response);
+            final String expected = "grant_type=password&username=" + USERNAME
+                + "&password=" + PASSWORD
+                + "&client_id=" + CLIENT_ID
+                + "&scope=" + SCOPE
+                + "&resource=" + RESOURCE
+                + "&audience=" + AUDIENCE;
+
+            testSubject.getAccessDetails();
+
+            verify(mockHttpClient, atLeast(1)).newCall(requestCaptor.capture());
+            final Buffer buffer = new Buffer();
+            requestCaptor.getValue().body().writeTo(buffer);
+            assertEquals(expected, buffer.readString(Charset.defaultCharset()));
+        }
+
+        @Test
         public void testRequestBodyFormDataIncludesCustomParameters() throws Exception {
             PropertyDescriptor accountIdDescriptor = new PropertyDescriptor.Builder()
                 .name("FORM.account_id")
@@ -628,6 +654,32 @@ public class StandardOauth2AccessTokenProviderTest {
             checkedLoggedErrorWhenRefreshReturnsBadHTTPResponse(expectedLoggedError);
 
             assertEquals(expectedToken, actualToken);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "password, REQUEST_BODY, true",
+        "refresh_token, REQUEST_BODY, true",
+        "client_credentials, REQUEST_BODY, false",
+        "password, BASIC_AUTHENTICATION, false"
+    })
+    void testValidationWithoutClientSecret(final String grantType, final ClientAuthenticationStrategy clientAuthenticationStrategy, final boolean valid) throws InitializationException {
+        final StandardOauth2AccessTokenProvider provider = new StandardOauth2AccessTokenProvider();
+        final TestRunner runner = TestRunners.newTestRunner(NoOpProcessor.class);
+        runner.addControllerService("provider", provider);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.AUTHORIZATION_SERVER_URL, AUTHORIZATION_SERVER_URL);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.CLIENT_AUTHENTICATION_STRATEGY, clientAuthenticationStrategy);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.GRANT_TYPE, grantType);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.USERNAME, USERNAME);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.PASSWORD, PASSWORD);
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.REFRESH_TOKEN, "refreshToken");
+        runner.setProperty(provider, StandardOauth2AccessTokenProvider.CLIENT_ID, CLIENT_ID);
+
+        if (valid) {
+            runner.assertValid(provider);
+        } else {
+            runner.assertNotValid(provider);
         }
     }
 

@@ -112,7 +112,7 @@ public class StandardOauth2AccessTokenProvider extends AbstractControllerService
     public static final AllowableValue REFRESH_TOKEN_GRANT_TYPE = new AllowableValue(
         "refresh_token",
         "Refresh Token",
-        "Refresh Token Grant. Used to get fresh access tokens based on a previously acquired refresh token. Requires Client ID and Client Secret (apart from Refresh Token)."
+        "Refresh Token Grant. Used to get fresh access tokens based on a previously acquired refresh token. Requires Refresh Token and usually Client ID and Client Secret."
     );
 
     public static final PropertyDescriptor GRANT_TYPE = new PropertyDescriptor.Builder()
@@ -160,8 +160,10 @@ public class StandardOauth2AccessTokenProvider extends AbstractControllerService
 
     public static final PropertyDescriptor CLIENT_SECRET = new PropertyDescriptor.Builder()
         .name("Client Secret")
+        .description("Client Secret is required for the Client Credentials Grant Type and for Basic Authentication." +
+            " Public clients do not have a Client Secret, but confidential clients are recommended.")
         .dependsOn(CLIENT_ID)
-        .required(true)
+        .required(false)
         .sensitive(true)
         .addValidator(StandardValidators.NON_BLANK_VALIDATOR)
         .build();
@@ -338,6 +340,18 @@ public class StandardOauth2AccessTokenProvider extends AbstractControllerService
                 .build());
         }
 
+        if (validationContext.getProperty(CLIENT_ID).isSet() && !validationContext.getProperty(CLIENT_SECRET).isSet()) {
+            final boolean clientCredentialsGrantType = CLIENT_CREDENTIALS_GRANT_TYPE.getValue().equals(validationContext.getProperty(GRANT_TYPE).getValue());
+            final boolean basicAuthentication = ClientAuthenticationStrategy.BASIC_AUTHENTICATION.getValue().equals(validationContext.getProperty(CLIENT_AUTHENTICATION_STRATEGY).getValue());
+
+            if (clientCredentialsGrantType || basicAuthentication) {
+                validationResults.add(new ValidationResult.Builder().subject(CLIENT_SECRET.getName())
+                    .valid(false)
+                    .explanation("Client Secret is required for the Client Credentials Grant Type and for Basic Authentication")
+                    .build());
+            }
+        }
+
         ProxyConfiguration.validateProxySpec(validationContext, validationResults, PROXY_SPECS);
 
         return validationResults;
@@ -496,7 +510,9 @@ public class StandardOauth2AccessTokenProvider extends AbstractControllerService
     private void addFormData(FormBody.Builder formBuilder) {
         if (clientAuthenticationStrategy == ClientAuthenticationStrategy.REQUEST_BODY && clientId != null) {
             formBuilder.add("client_id", clientId);
-            formBuilder.add("client_secret", clientSecret);
+            if (clientSecret != null) {
+                formBuilder.add("client_secret", clientSecret);
+            }
         }
         if (scope != null) {
             formBuilder.add("scope", scope);
