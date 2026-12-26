@@ -17,8 +17,11 @@
 package org.apache.nifi.util;
 
 import org.apache.nifi.controller.queue.QueueSize;
+import org.apache.nifi.processor.FlowFileFilter;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.locks.Lock;
@@ -50,6 +53,43 @@ public class MockFlowFileQueue {
         writeLock.lock();
         try {
             return queue.poll();
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /**
+     * Removes and returns the FlowFiles accepted by the filter, holding exclusive access to the queue until filtering is complete
+     *
+     * @param filter the filter to apply to queued FlowFiles
+     * @return the FlowFiles accepted by the filter
+     */
+    public List<MockFlowFile> poll(final FlowFileFilter filter) {
+        writeLock.lock();
+        try {
+            final List<MockFlowFile> selected = new ArrayList<>();
+            final List<MockFlowFile> unselected = new ArrayList<>();
+
+            while (true) {
+                final MockFlowFile flowFile = queue.poll();
+                if (flowFile == null) {
+                    break;
+                }
+
+                final FlowFileFilter.FlowFileFilterResult filterResult = filter.filter(flowFile);
+                if (filterResult.isAccept()) {
+                    selected.add(flowFile);
+                } else {
+                    unselected.add(flowFile);
+                }
+
+                if (!filterResult.isContinue()) {
+                    break;
+                }
+            }
+
+            queue.addAll(unselected);
+            return selected;
         } finally {
             writeLock.unlock();
         }

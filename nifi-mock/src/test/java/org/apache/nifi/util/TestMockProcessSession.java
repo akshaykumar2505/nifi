@@ -22,6 +22,7 @@ import org.apache.nifi.components.state.StateMap;
 import org.apache.nifi.flowfile.FlowFile;
 import org.apache.nifi.flowfile.attributes.CoreAttributes;
 import org.apache.nifi.processor.AbstractProcessor;
+import org.apache.nifi.processor.FlowFileFilter;
 import org.apache.nifi.processor.ProcessContext;
 import org.apache.nifi.processor.ProcessSession;
 import org.apache.nifi.processor.Processor;
@@ -41,6 +42,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
@@ -48,6 +55,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -708,6 +716,34 @@ public class TestMockProcessSession {
         }
     }
 
+    @Test
+    void testGetWithFilterBlocksConcurrentGet() throws Exception {
+        enqueueFlowFile();
+        final MockProcessSession concurrentSession = new MockProcessSession(sharedState, processor, stateManager);
+        final CountDownLatch filterStarted = new CountDownLatch(1);
+        final CountDownLatch filterReleased = new CountDownLatch(1);
+        final FlowFileFilter rejectingFilter = flowFile -> {
+            filterStarted.countDown();
+            awaitLatch(filterReleased);
+            return FlowFileFilter.FlowFileFilterResult.REJECT_AND_CONTINUE;
+        };
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            final Future<List<FlowFile>> filteredFuture = executorService.submit(() -> session.get(rejectingFilter));
+            awaitLatch(filterStarted);
+            final Future<FlowFile> concurrentFuture = executorService.submit(() -> concurrentSession.get());
+
+            try {
+                assertThrows(TimeoutException.class, () -> concurrentFuture.get(100, TimeUnit.MILLISECONDS));
+            } finally {
+                filterReleased.countDown();
+            }
+
+            assertTrue(filteredFuture.get(5, TimeUnit.SECONDS).isEmpty());
+            assertNotNull(concurrentFuture.get(5, TimeUnit.SECONDS));
+        }
+    }
+
     private MockProcessSession createMockProcessSession() {
         return createMockProcessSession(new TestProcessor());
     }
@@ -715,6 +751,14 @@ public class TestMockProcessSession {
     private static MockProcessSession createMockProcessSession(Processor processor) {
         final SharedSessionState sharedState = new SharedSessionState(processor, new AtomicLong(0L));
         return new MockProcessSession(sharedState, processor, new MockStateManager(processor));
+    }
+
+    private static void awaitLatch(final CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(5, TimeUnit.SECONDS));
+        } catch (final InterruptedException e) {
+            throw new IllegalStateException("Interrupted while waiting", e);
+        }
     }
 
     private void enqueueFlowFile() {
