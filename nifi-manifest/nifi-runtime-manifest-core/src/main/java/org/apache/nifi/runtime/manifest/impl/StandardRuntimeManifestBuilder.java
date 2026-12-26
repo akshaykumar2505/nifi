@@ -311,10 +311,7 @@ public class StandardRuntimeManifestBuilder implements RuntimeManifestBuilder {
             );
         }
 
-        final List<UseCase> useCases = extension.getUseCases() == null ? List.of() : extension.getUseCases().stream()
-            .map(StandardRuntimeManifestBuilder::createUseCase)
-            .toList();
-        processorDefinition.setUseCases(useCases);
+        processorDefinition.setUseCases(getUseCases(extension));
 
         final List<MultiProcessorUseCase> multiProcessorUseCases = extension.getMultiProcessorUseCases() == null ? List.of() : extension.getMultiProcessorUseCases().stream()
             .map(StandardRuntimeManifestBuilder::createMultiProcessorUseCase)
@@ -322,6 +319,12 @@ public class StandardRuntimeManifestBuilder implements RuntimeManifestBuilder {
         processorDefinition.setMultiProcessorUseCases(multiProcessorUseCases);
 
         componentManifestBuilder.addProcessor(processorDefinition);
+    }
+
+    private static List<UseCase> getUseCases(final Extension extension) {
+        return extension.getUseCases() == null ? List.of() : extension.getUseCases().stream()
+            .map(StandardRuntimeManifestBuilder::createUseCase)
+            .toList();
     }
 
     private static UseCase createUseCase(final org.apache.nifi.extension.manifest.UseCase extensionUseCase) {
@@ -397,6 +400,7 @@ public class StandardRuntimeManifestBuilder implements RuntimeManifestBuilder {
         populateDefinedType(extensionManifest, extension, controllerServiceDefinition);
         populateExtensionComponent(extensionManifest, extension, additionalDetails, controllerServiceDefinition);
         populateConfigurableComponent(extension, controllerServiceDefinition);
+        controllerServiceDefinition.setUseCases(getUseCases(extension));
         componentManifestBuilder.addControllerService(controllerServiceDefinition);
     }
 

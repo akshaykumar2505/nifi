@@ -17,7 +17,21 @@
 
 package org.apache.nifi.c2.protocol.component.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.List;
+
 public class ControllerServiceDefinition extends ConfigurableExtensionDefinition {
     private static final long serialVersionUID = 1L;
 
+    private List<UseCase> useCases;
+
+    @Schema(description = "A list of use cases that have been documented for this Controller Service")
+    public List<UseCase> getUseCases() {
+        return useCases;
+    }
+
+    public void setUseCases(final List<UseCase> useCases) {
+        this.useCases = useCases;
+    }
 }
